@@ -1,4 +1,5 @@
 import asyncio, json, logging, os, re, shutil, signal, sqlite3, sys, tempfile
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -19,6 +20,9 @@ SITES = {"tiktok.com": "tiktok", "youtube.com": "youtube", "youtu.be": "youtube"
 db = sqlite3.connect(BASE / "users.db", isolation_level=None)
 db.execute("create table if not exists users(id integer primary key, name text default '',"
            "note text default '', paid integer default 0, used integer default 0)")
+db.execute("create table if not exists downloads(uid integer, ts text)")
+db.execute("create table if not exists meta(key text primary key, value text)")
+MSK = timezone(timedelta(hours=3))
 dp = Dispatcher()
 tasks, pending = {}, {}
 KB = ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text=T.INFO_BUTTON)]], resize_keyboard=True)
@@ -32,6 +36,34 @@ def unlimited(uid):
 
 def allowed(uid):
     return unlimited(uid) or user(uid)[1] < T.FREE
+
+def month_count(uid, month):
+    return db.execute("select count(*) from downloads where uid=? and ts like ?",
+                      (uid, month + "%")).fetchone()[0]
+
+def status(uid):
+    if unlimited(uid):
+        return T.PAID
+    left = T.FREE - user(uid)[1]
+    return T.TRIAL.format(n=left) if left > 0 else T.UNPAID
+
+async def monthly(bot):
+    # 1-го числа после 12:00 мск рассылает итоги прошлого месяца
+    while True:
+        cur = (datetime.now(MSK) - timedelta(hours=12)).strftime("%Y-%m")
+        row = db.execute("select value from meta where key='month'").fetchone()
+        if not row:
+            db.execute("insert into meta values('month', ?)", (cur,))
+        elif row[0] < cur:
+            db.execute("update meta set value=? where key='month'", (cur,))
+            ids = db.execute("select distinct uid from downloads where ts like ?", (row[0] + "%",)).fetchall()
+            for (uid,) in ids:
+                try:
+                    await bot.send_message(uid, T.MONTHLY.format(n=month_count(uid, row[0])))
+                except Exception:
+                    logging.warning("monthly report not sent to %s", uid)
+                await asyncio.sleep(0.1)
+        await asyncio.sleep(3600)
 
 async def run(*cmd):
     p = await asyncio.create_subprocess_exec(*cmd, stdout=asyncio.subprocess.PIPE,
@@ -83,6 +115,7 @@ async def download(m, uid, site, url, quality=None):
             await m.answer_audio(FSInputFile(file), request_timeout=300)
         else:
             await m.answer_video(FSInputFile(file), supports_streaming=True, request_timeout=300)
+        db.execute("insert into downloads values(?, ?)", (uid, datetime.now(MSK).isoformat()))
         if not unlimited(uid):
             db.execute("update users set used=used+1 where id=?", (uid,))
         if not quality:
@@ -116,7 +149,12 @@ async def cancel(m: Message):
 
 @dp.message(F.text == T.INFO_BUTTON)
 async def info(m: Message):
-    await m.answer(T.INFO)
+    uid = m.from_user.id
+    await m.answer(T.INFO.format(id=uid, status=status(uid)), reply_markup=KB)
+
+@dp.message(Command("stat"))
+async def stat(m: Message):
+    await m.answer(T.STAT.format(n=month_count(m.from_user.id, datetime.now(MSK).strftime("%Y-%m"))))
 
 admin = F.from_user.id == ADMIN
 
@@ -157,6 +195,17 @@ async def clean(m: Message):
 async def sticker_id(m: Message):
     await m.answer(m.sticker.file_id)
 
+@dp.message(F.document, admin)
+async def cookies(m: Message, bot: Bot):
+    if not (m.document.file_name or "").endswith(".txt"):
+        return
+    path = BASE / "cookies.txt"
+    data = (await bot.download(m.document)).read()
+    path.write_bytes(path.read_bytes() + b"\n" + data if path.exists() else data)
+    path.chmod(0o600)
+    await m.delete()
+    await m.answer(T.COOKIES)
+
 @dp.message(F.text)
 async def link(m: Message):
     uid = m.from_user.id
@@ -196,6 +245,9 @@ async def main():
     logging.basicConfig(level=logging.INFO)
     shutil.rmtree(TMP, ignore_errors=True)
     TMP.mkdir()
-    await dp.start_polling(Bot(os.environ["BOT_TOKEN"]))
+    bot = Bot(os.environ["BOT_TOKEN"])
+    report = asyncio.create_task(monthly(bot))
+    await dp.start_polling(bot)
 
-asyncio.run(main())
+if __name__ == "__main__":
+    asyncio.run(main())

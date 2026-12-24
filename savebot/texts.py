@@ -1,12 +1,32 @@
-FREE = 4
-STICKER_START = ""   # file_id: пришлите стикер боту с аккаунта админа
-STICKER_TRIAL = ""
-BULLET = "🫘"
+# все тексты бота. меняйте только то, что внутри кавычек.
+# {id}, {status}, {n}, {name}, {} бот подставляет сам: не удаляйте их.
 
-START_PAID = "📢 привет, скидывай ссылку на видео, а я скачаю"
-START_TRIAL = "привет, у тебя есть {n} видео, чтобы попробовать меня. время пошло ⏳"
+FREE = 4             # сколько бесплатных попыток
+STICKER_START = "CAACAgIAAxkBAAIHDWss7dIqX5qlLfnLYf41I76NpKXOAAI9NwACuCCQSgkaeay6mr61PQQ"   # file_id стикера (пришлите стикер боту с админского аккаунта)
+STICKER_TRIAL = "CAACAgIAAxkBAAIHDWss7dIqX5qlLfnLYf41I76NpKXOAAI9NwACuCCQSgkaeay6mr61PQQ"
+
+# после /start: для оплаченного и для нового
+START_PAID = """📢 привет, скидывай ссылку на видео"""
+START_TRIAL = """привет, у тебя есть {n} видео, чтобы опробовать меня. кидай ссылку на видео. """
+
+# кнопка информация
 INFO_BUTTON = "ℹ️ информация"
-INFO = f"🛠 команды:\n{BULLET} /start — запуск\n{BULLET} /cancel — отмена\n\nкидай ссылку."
+INFO = """информация
+
+/start - запустить
+/cancel - отменить
+/stat - статистика
+
+твой id: {id}
+статус : {status}"""
+
+PAID = "оплачен ✍️"
+TRIAL = "пробный, осталось {n}"
+UNPAID = "не оплачен"
+
+STAT = "📊 в этом месяце скачано ссылок: {n}"
+MONTHLY = "📊 итоги месяца: скачано ссылок: {n}"
+
 WAIT = "⏳ качаю..."
 BUSY = "подожди, ещё качаю."
 CHOOSE = "что скачать?"
@@ -20,3 +40,4 @@ ADDED = "✅ добавил {id} | {name}"
 REMOVED = "убрал {id}."
 USERS = "👥 пользователи:\n\n"
 CLEANED = "🧹 вымел"
+COOKIES = "🍪 куки обновил."
